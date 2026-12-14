@@ -4,26 +4,24 @@
 import PackageDescription
 
 let package = Package(
-    name: "BaseViewLoadedFramework",
+    name: "BaseViewLoaded",
+    platforms: [.iOS(.v27), .macOS(.v27)],
     products: [
-        // Products define the executables and libraries a package produces, making them visible to other packages.
         .library(
-            name: "BaseViewLoadedFramework",
-            targets: ["BaseViewLoadedFramework"]
+            name: "BaseViewLoaded",
+            targets: ["BaseViewLoaded"]
         ),
     ],
     targets: [
-        // Targets are the basic building blocks of a package, defining a module or a test suite.
-        // Targets can depend on other targets in this package and products from dependencies.
         .target(
-            name: "BaseViewLoadedFramework",
+            name: "BaseViewLoaded",
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ],
         ),
         .testTarget(
-            name: "BaseViewLoadedFrameworkTests",
-            dependencies: ["BaseViewLoadedFramework"],
+            name: "BaseViewLoadedTests",
+            dependencies: ["BaseViewLoaded"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ],
