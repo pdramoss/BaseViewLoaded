@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BaseViewLoaded — How the package works</title>
+<style>
+  :root {
+    --bg: #0f1420;
+    --panel: #171e2e;
+    --fg: #e8ecf4;
+    --muted: #9aa5bd;
+    --accent: #5ac8fa;
+    --accent2: #ff9f0a;
+    --ok: #30d158;
+    --bad: #ff453a;
+    --idle: #8e8e93;
+    --code-bg: #0b0f18;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
+  .deck { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+  section.slide {
+    position: absolute; inset: 0; padding: 6vh 7vw; display: none;
+    flex-direction: column; justify-content: center; gap: 2.2vh;
+  }
+  section.slide.active { display: flex; }
+  h1 { font-size: 4.2vw; margin: 0; letter-spacing: -0.02em; }
+  h2 { font-size: 2.8vw; margin: 0 0 1vh; color: var(--accent); letter-spacing: -0.01em; }
+  h3 { font-size: 1.5vw; margin: 0 0 0.6vh; color: var(--accent2); }
+  p, li { font-size: 1.45vw; line-height: 1.5; }
+  li { margin: 0.5vh 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 1.1vw; }
+  code { font-family: var(--mono); color: var(--accent); font-size: 0.92em; }
+  pre {
+    margin: 0; background: var(--code-bg); border: 1px solid #263049; border-radius: 12px;
+    padding: 1.6vh 1.6vw; font-family: var(--mono); font-size: 1.05vw; line-height: 1.5;
+    overflow: auto; color: #d7dceb;
+  }
+  pre .k { color: #ff7ab2; } pre .t { color: #5ac8fa; } pre .c { color: #6c7a96; }
+  pre .s { color: #fc6a5d; } pre .f { color: #67e8b5; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 3vw; align-items: start; }
+  .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.6vw; }
+  .card { background: var(--panel); border: 1px solid #263049; border-radius: 14px; padding: 2vh 1.5vw; }
+  .card p, .card li { font-size: 1.2vw; }
+  table { border-collapse: collapse; width: 100%; font-size: 1.15vw; }
+  th, td { border: 1px solid #2a3550; padding: 0.9vh 0.8vw; text-align: left; }
+  th { background: var(--panel); color: var(--accent2); }
+  td code { color: var(--fg); }
+  .pill { display: inline-block; padding: 0.3vh 0.8vw; border-radius: 999px; font-family: var(--mono);
+    font-size: 1.05vw; font-weight: 600; }
+  .p-idle { background: #2c2c30; color: #d1d1d6; }
+  .p-loading { background: #0a3a55; color: var(--accent); }
+  .p-loaded { background: #0e3d1d; color: var(--ok); }
+  .p-failed { background: #4a1412; color: var(--bad); }
+  .title-slide { align-items: flex-start; }
+  .title-slide .tag { color: var(--accent2); font-family: var(--mono); font-size: 1.3vw; }
+  .flow { display: flex; align-items: center; gap: 1vw; flex-wrap: wrap; }
+  .flow .box { background: var(--panel); border: 1px solid #2f3b58; border-radius: 12px; padding: 1.6vh 1.2vw;
+    font-size: 1.25vw; text-align: center; min-width: 11vw; }
+  .flow .box b { display: block; color: var(--accent); font-family: var(--mono); margin-bottom: 0.4vh; }
+  .flow .arrow { font-size: 2vw; color: var(--muted); }
+  svg text { font-family: var(--mono); }
+  .footer { position: fixed; bottom: 2vh; right: 3vw; color: var(--muted); font-size: 1vw; font-family: var(--mono); }
+  .hint { position: fixed; bottom: 2vh; left: 3vw; color: #4b5670; font-size: 0.9vw; }
+  .timeline { display: grid; grid-template-columns: 9vw 1fr; row-gap: 1.2vh; column-gap: 1.2vw; font-size: 1.2vw; }
+  .timeline .who { font-family: var(--mono); color: var(--accent2); }
+  .drop { color: var(--bad); font-weight: 600; }
+
+  @media print {
+    @page { size: 1600px 900px; margin: 0; }
+    html, body { height: auto; }
+    .deck { height: auto; overflow: visible; }
+    section.slide { display: flex !important; position: relative; width: 1600px; height: 900px;
+      page-break-after: always; }
+    .footer, .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+<!-- 1. Title -->
+<section class="slide title-slide">
+  <div class="tag">Swift Package · iOS 27 / macOS 27 · Swift 6.4</div>
+  <h1>BaseViewLoaded</h1>
+  <p style="font-size:2vw" class="muted">A small, type-safe state machine for loading asynchronous data in SwiftUI.</p>
+  <p class="muted">How the package works, from the data types to the SwiftUI view.</p>
+</section>
+
+<!-- 2. Problem -->
+<section class="slide">
+  <h2>The problem</h2>
+  <div class="cols">
+    <div>
+      <p>The usual way to write a loading screen:</p>
+<pre><span class="k">@State var</span> isLoading = <span class="k">false</span>
+<span class="k">@State var</span> error: <span class="t">Error</span>?
+<span class="k">@State var</span> items: [<span class="t">String</span>] = []</pre>
+    </div>
+    <div>
+      <ul>
+        <li><b>Impossible states</b> are allowed: <code>isLoading == true</code> and <code>error != nil</code> at the same time.</li>
+        <li><b>Data disappears</b> during a refresh, so the screen flickers.</li>
+        <li><b>Race conditions</b>: a slow, old request can finish last and overwrite newer data.</li>
+        <li><b>Cancellation</b> gets reported to the user as an error.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="muted">BaseViewLoaded replaces those separate flags with <b>one enum</b> and a <b>pure transition function</b>.</p>
+</section>
+
+<!-- 3. Architecture overview -->
+<section class="slide">
+  <h2>Architecture: four types</h2>
+  <div class="flow">
+    <div class="box"><b>LoadEvent</b>what happened</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Loadable.reduce</b>pure transition</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>Loadable</b>current phase<br><span class="muted small">holds Loaded</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><b>AsyncState</b>@Observable store</div>
+    <div class="arrow">→</div>
+    <div class="box"><b>SwiftUI View</b>switch on phase</div>
+  </div>
+  <table>
+    <tr><th>Type</th><th>Kind</th><th>Role</th></tr>
+    <tr><td><code>Loaded&lt;Value&gt;</code></td><td>struct</td><td>A value plus the date it was loaded</td></tr>
+    <tr><td><code>Loadable&lt;Value&gt;</code></td><td>enum</td><td>The phase: idle / loading / loaded / failed</td></tr>
+    <tr><td><code>LoadEvent&lt;Value&gt;</code></td><td>enum</td><td>Input: start / succeed / fail / cancel / reset</td></tr>
+    <tr><td><code>AsyncState&lt;Value&gt;</code></td><td>@MainActor @Observable class</td><td>Runs async work, sends events, publishes the phase</td></tr>
+  </table>
+  <p class="muted small">Unidirectional data flow: events go in, state comes out. Every type is <code>Sendable</code>.</p>
+</section>
+
+<!-- 4. Loaded -->
+<section class="slide">
+  <h2><code>Loaded&lt;Value&gt;</code>: a value with a timestamp</h2>
+  <div class="cols">
+<pre><span class="k">public struct</span> <span class="t">Loaded</span>&lt;Value: <span class="t">Sendable</span>&gt;: <span class="t">Sendable</span> {
+    <span class="k">public var</span> value: <span class="t">Value</span>
+    <span class="k">public var</span> updatedAt: <span class="t">Date</span>
+
+    <span class="k">public func</span> <span class="f">isStale</span>(after interval: <span class="t">TimeInterval</span>,
+                        now: <span class="t">Date</span> = .now) -&gt; <span class="t">Bool</span> {
+        now.<span class="f">timeIntervalSince</span>(updatedAt) &gt; interval
+    }
+}
+
+<span class="k">extension</span> <span class="t">Loaded</span>: <span class="t">Equatable</span> <span class="k">where</span> Value: <span class="t">Equatable</span> {}</pre>
+    <ul>
+      <li>Records <b>when</b> the data arrived, as well as the data itself.</li>
+      <li><code>isStale(after:)</code> answers “is it time to refresh?”, e.g. older than 60 seconds.</li>
+      <li><code>now</code> is a parameter, so the check is deterministic in tests.</li>
+      <li>Conditionally <code>Equatable</code>: comparable when <code>Value</code> is.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 5. Loadable -->
+<section class="slide">
+  <h2><code>Loadable&lt;Value&gt;</code>: the phase</h2>
+  <div class="cols">
+<pre><span class="k">public enum</span> <span class="t">Loadable</span>&lt;Value: <span class="t">Sendable</span>&gt;: <span class="t">Sendable</span> {
+    <span class="k">case</span> idle
+    <span class="k">case</span> loading(previous: <span class="t">Loaded</span>&lt;Value&gt;? = <span class="k">nil</span>)
+    <span class="k">case</span> loaded(<span class="t">Loaded</span>&lt;Value&gt;)
+    <span class="k">case</span> failed(<span class="k">any</span> <span class="t">Error</span>, previous: <span class="t">Loaded</span>&lt;Value&gt;? = <span class="k">nil</span>)
+}</pre>
+    <div>
+      <p><span class="pill p-idle">idle</span> nothing requested yet</p>
+      <p><span class="pill p-loading">loading</span> request in flight, <b>keeps the previous value</b></p>
+      <p><span class="pill p-loaded">loaded</span> success, with a timestamp</p>
+      <p><span class="pill p-failed">failed</span> error, <b>keeps the previous value</b></p>
+    </div>
+  </div>
+  <h3>Convenience properties</h3>
+  <table>
+    <tr><td><code>current</code></td><td>the <code>Loaded</code> in any phase: the previous one while loading or after a failure</td></tr>
+    <tr><td><code>value</code></td><td><code>current?.value</code></td></tr>
+    <tr><td><code>isLoading</code></td><td><code>true</code> only in <code>.loading</code></td></tr>
+    <tr><td><code>error</code></td><td>the error only in <code>.failed</code></td></tr>
+  </table>
+</section>
+
+<!-- 6. LoadEvent -->
+<section class="slide">
+  <h2><code>LoadEvent&lt;Value&gt;</code>: what can happen</h2>
+<pre><span class="k">public enum</span> <span class="t">LoadEvent</span>&lt;Value: <span class="t">Sendable</span>&gt;: <span class="t">Sendable</span> {
+    <span class="k">case</span> start
+    <span class="k">case</span> succeed(<span class="t">Value</span>, at: <span class="t">Date</span>)
+    <span class="k">case</span> fail(<span class="k">any</span> <span class="t">Error</span>)
+    <span class="k">case</span> cancel
+    <span class="k">case</span> reset
+}</pre>
+  <div class="cols3">
+    <div class="card"><h3>start</h3><p>A request begins.</p></div>
+    <div class="card"><h3>succeed / fail</h3><p>The request finished. <code>succeed</code> includes the timestamp.</p></div>
+    <div class="card"><h3>cancel / reset</h3><p>The task was cancelled, or the user wants to go back to the beginning.</p></div>
+  </div>
+  <p class="muted">Events describe <b>what happened</b>. The reducer decides <b>what that means</b> for the state.</p>
+</section>
+
+<!-- 7. State machine -->
+<section class="slide">
+  <h2>The state machine: <code>reduce(_:) -&gt; Loadable?</code></h2>
+  <div class="cols" style="grid-template-columns: 1.15fr 1fr; align-items:center">
+    <svg viewBox="0 0 640 380" width="100%">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#9aa5bd"/></marker>
+      </defs>
+      <!-- nodes -->
+      <rect x="20" y="160" width="120" height="56" rx="28" fill="#2c2c30" stroke="#8e8e93"/>
+      <text x="80" y="194" fill="#d1d1d6" font-size="18" text-anchor="middle">idle</text>
+      <rect x="250" y="160" width="140" height="56" rx="28" fill="#0a3a55" stroke="#5ac8fa"/>
+      <text x="320" y="194" fill="#5ac8fa" font-size="18" text-anchor="middle">loading</text>
+      <rect x="500" y="40" width="120" height="56" rx="28" fill="#0e3d1d" stroke="#30d158"/>
+      <text x="560" y="74" fill="#30d158" font-size="18" text-anchor="middle">loaded</text>
+      <rect x="500" y="280" width="120" height="56" rx="28" fill="#4a1412" stroke="#ff453a"/>
+      <text x="560" y="314" fill="#ff453a" font-size="18" text-anchor="middle">failed</text>
+      <!-- edges -->
+      <path d="M140,180 L248,180" stroke="#9aa5bd" fill="none" marker-end="url(#a)"/>
+      <text x="194" y="172" fill="#ff9f0a" font-size="13" text-anchor="middle">start</text>
+      <path d="M248,200 L142,200" stroke="#9aa5bd" fill="none" marker-end="url(#a)"/>
+      <text x="194" y="220" fill="#ff9f0a" font-size="12" text-anchor="middle">cancel (no prev)</text>
+      <path d="M380,164 L500,80" stroke="#9aa5bd" fill="none" marker-end="url(#a)"/>
+      <text x="420" y="110" fill="#ff9f0a" font-size="13">succeed</text>
+      <path d="M520,96 L370,160" stroke="#9aa5bd" fill="none" stroke-dasharray="5 4" marker-end="url(#a)"/>
+      <text x="470" y="150" fill="#ff9f0a" font-size="12">start</text>
+      <path d="M380,212 L500,296" stroke="#9aa5bd" fill="none" marker-end="url(#a)"/>
+      <text x="430" y="242" fill="#ff9f0a" font-size="13">fail</text>
+      <path d="M520,280 L370,216" stroke="#9aa5bd" fill="none" stroke-dasharray="5 4" marker-end="url(#a)"/>
+      <text x="400" y="280" fill="#ff9f0a" font-size="12">start</text>
+      <path d="M600,96 C640,140 640,140 618,62" stroke="none" fill="none"/>
+      <text x="560" y="20" fill="#9aa5bd" font-size="12" text-anchor="middle">cancel (with prev) → loaded(prev)</text>
+      <path d="M320,160 C320,100 300,90 320,40 L498,52" stroke="#9aa5bd" fill="none" stroke-dasharray="2 4" marker-end="url(#a)"/>
+      <text x="80" y="370" fill="#9aa5bd" font-size="13">reset: any phase → idle</text>
+    </svg>
+    <div>
+      <ul>
+        <li><b>Pure function</b>: no side effects, no async code, easy to test.</li>
+        <li>Returns <code>nil</code> when the event isn't valid in the current phase. The caller then keeps the current phase.</li>
+        <li><code>start</code> always carries <code>current</code> forward as <code>previous</code>.</li>
+        <li><code>succeed</code>, <code>fail</code> and <code>cancel</code> only apply while <code>.loading</code>.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 8. Transition table + code -->
+<section class="slide">
+  <h2>Transition table</h2>
+  <div class="cols" style="grid-template-columns: 1.1fr 1fr">
+    <table>
+      <tr><th>From \ Event</th><th>start</th><th>succeed</th><th>fail</th><th>cancel</th><th>reset</th></tr>
+      <tr><td><span class="pill p-idle">idle</span></td><td>loading(nil)</td><td>—</td><td>—</td><td>—</td><td>idle</td></tr>
+      <tr><td><span class="pill p-loading">loading(p)</span></td><td>loading(p)</td><td>loaded(new)</td><td>failed(e, p)</td><td>loaded(p) / idle</td><td>idle</td></tr>
+      <tr><td><span class="pill p-loaded">loaded(o)</span></td><td>loading(o)</td><td>—</td><td>—</td><td>—</td><td>idle</td></tr>
+      <tr><td><span class="pill p-failed">failed(_, p)</span></td><td>loading(p)</td><td>—</td><td>—</td><td>—</td><td>idle</td></tr>
+    </table>
+<pre><span class="k">switch</span> (<span class="k">self</span>, event) {
+<span class="k">case</span> (_, .start):
+    .loading(previous: current)
+<span class="k">case</span> (.loading, .succeed(<span class="k">let</span> v, <span class="k">let</span> d)):
+    .loaded(<span class="t">Loaded</span>(value: v, updatedAt: d))
+<span class="k">case</span> (.loading(<span class="k">let</span> p), .fail(<span class="k">let</span> e)):
+    .failed(e, previous: p)
+<span class="k">case</span> (.loading(<span class="k">let</span> p), .cancel):
+    p.<span class="f">map</span> { .loaded($0) } ?? .idle
+<span class="k">case</span> (_, .reset):
+    .idle
+<span class="k">default</span>:
+    <span class="k">nil</span>   <span class="c">// invalid → ignored</span>
+}</pre>
+  </div>
+  <p class="muted small">— = <code>reduce</code> returns <code>nil</code>. Switching on a <code>(state, event)</code> tuple keeps the whole machine in about 15 lines.</p>
+</section>
+
+<!-- 9. AsyncState -->
+<section class="slide">
+  <h2><code>AsyncState&lt;Value&gt;</code>: the observable store</h2>
+  <div class="cols" style="grid-template-columns: 1.2fr 1fr">
+<pre><span class="k">@MainActor @Observable</span>
+<span class="k">public final class</span> <span class="t">AsyncState</span>&lt;Value: <span class="t">Sendable</span>&gt; {
+    <span class="k">public private(set) var</span> phase: <span class="t">Loadable</span>&lt;Value&gt;
+    <span class="k">@ObservationIgnored private var</span> generation = 0
+    <span class="k">@ObservationIgnored private let</span> now: <span class="k">@Sendable</span> () -&gt; <span class="t">Date</span>
+
+    <span class="k">public func</span> <span class="f">load</span>(_ op: () <span class="k">async throws</span> -&gt; <span class="t">Value</span>) <span class="k">async</span> {
+        generation &amp;+= 1
+        <span class="k">let</span> id = generation
+        <span class="f">send</span>(.start)
+        <span class="k">let</span> event: <span class="t">LoadEvent</span>&lt;Value&gt;
+        <span class="k">do</span> {
+            event = .succeed(<span class="k">try await</span> op(), at: <span class="f">now</span>())
+        } <span class="k">catch</span> {
+            event = <span class="t">Task</span>.isCancelled ? .cancel : .fail(error)
+        }
+        <span class="k">guard</span> id == generation <span class="k">else</span> { <span class="k">return</span> }
+        <span class="f">send</span>(event)
+    }
+
+    <span class="k">public func</span> <span class="f">reset</span>() { generation &amp;+= 1; <span class="f">send</span>(.reset) }
+
+    <span class="k">private func</span> <span class="f">send</span>(_ e: <span class="t">LoadEvent</span>&lt;Value&gt;) {
+        <span class="k">if let</span> next = phase.<span class="f">reduce</span>(e) { phase = next }
+    }
+}</pre>
+    <ul>
+      <li><code>@MainActor</code>: the UI always reads state on the main thread.</li>
+      <li><code>@Observable</code>: SwiftUI re-renders only when <code>phase</code> changes.</li>
+      <li><code>private(set)</code>: the only way to change <code>phase</code> is through events.</li>
+      <li><code>@ObservationIgnored</code>: internal bookkeeping doesn't trigger UI updates.</li>
+      <li>The <code>now</code> clock is injected for testability.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 11. Cancellation & previous values -->
+<section class="slide">
+  <h2>Cancellation and keeping the previous value</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Cancel is not a failure</h3>
+      <p>If the operation throws because the surrounding <code>Task</code> was cancelled (for example, the view disappeared and <code>.task</code> was cancelled), <code>AsyncState</code> sends <code>.cancel</code>, not <code>.fail</code>.</p>
+      <p><span class="pill p-loading">loading(prev)</span> → <span class="pill p-loaded">loaded(prev)</span><br>
+         <span class="pill p-loading">loading(nil)</span> → <span class="pill p-idle">idle</span></p>
+      <p class="muted">The user never sees a “cancelled” error.</p>
+    </div>
+    <div class="card">
+      <h3>The previous value is kept</h3>
+      <p>The data you already have stays available while a refresh runs or after it fails:</p>
+      <p><span class="pill p-loaded">loaded(v1)</span> → start → <span class="pill p-loading">loading(v1)</span> → fail → <span class="pill p-failed">failed(e, v1)</span></p>
+      <p><code>phase.value</code> still returns <code>v1</code>, so the UI can show the old list with an error banner instead of a blank screen.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 12. SwiftUI usage -->
+<section class="slide">
+  <h2>Using it in SwiftUI</h2>
+  <div class="cols" style="grid-template-columns: 1.3fr 1fr">
+<pre><span class="k">struct</span> <span class="t">ItemsView</span>: <span class="t">View</span> {
+    <span class="k">@State private var</span> state = <span class="t">AsyncState</span>&lt;[<span class="t">String</span>]&gt;()
+
+    <span class="k">var</span> body: <span class="k">some</span> <span class="t">View</span> {
+        content
+            .<span class="f">task</span>        { <span class="k">await</span> state.<span class="f">load</span> { <span class="k">try await</span> api.<span class="f">fetchItems</span>() } }
+            .<span class="f">refreshable</span> { <span class="k">await</span> state.<span class="f">load</span> { <span class="k">try await</span> api.<span class="f">fetchItems</span>() } }
+    }
+
+    <span class="k">@ViewBuilder private var</span> content: <span class="k">some</span> <span class="t">View</span> {
+        <span class="k">switch</span> state.phase {
+        <span class="k">case</span> .idle:                   <span class="t">Color</span>.clear
+        <span class="k">case</span> .loading(<span class="k">nil</span>):           <span class="t">ProgressView</span>()
+        <span class="k">case</span> .loading(<span class="k">let</span> prev?):     <span class="t">List</span>(prev.value, ...)
+                                       .<span class="f">overlay</span> { <span class="t">ProgressView</span>() }
+        <span class="k">case</span> .loaded(<span class="k">let</span> loaded):     <span class="t">List</span>(loaded.value, ...)
+        <span class="k">case</span> .failed(<span class="k">let</span> error, _):  <span class="t">ContentUnavailableView</span>(...)
+        }
+    }
+}</pre>
+    <ul>
+      <li>Exhaustive <code>switch</code>: the compiler requires you to handle every phase.</li>
+      <li><code>.task</code> loads on appear and cancels automatically on disappear.</li>
+      <li><code>.refreshable</code> reuses the same <code>load</code>. Old data stays on screen.</li>
+      <li>The view contains no loading logic. It only <b>renders the phase</b>.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 13. Testing -->
+<section class="slide">
+  <h2>Testing</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Reducer tests (pure)</h3>
+<pre><span class="k">var</span> phase: <span class="t">Loadable</span>&lt;[<span class="t">String</span>]&gt; = .idle
+phase = phase.<span class="f">reduce</span>(.start) ?? phase
+phase = phase.<span class="f">reduce</span>(.succeed([<span class="s">"a"</span>], at: date)) ?? phase
+<span class="f">#expect</span>(phase.value == [<span class="s">"a"</span>])</pre>
+      <p>No async code, no mocks: just inputs and outputs. <span class="muted small">(LoadableReduceTests)</span></p>
+    </div>
+    <div class="card">
+      <h3>Flow and AsyncState tests</h3>
+<pre><span class="k">let</span> state = <span class="t">AsyncState</span>&lt;[<span class="t">String</span>]&gt;(
+    now: { <span class="t">Date</span>(timeIntervalSince1970: 60) })</pre>
+      <p>The injected clock gives deterministic timestamps. The tests cover full sequences, stale-result dropping, cancellation, and reset. <span class="muted small">(LoadableFlowTests, AsyncStateTests)</span></p>
+    </div>
+  </div>
+  <p class="muted">Uses Swift Testing: <code>swift test</code> or ⌘U in Xcode.</p>
+</section>
+
+<!-- 14. Summary -->
+<section class="slide">
+  <h2>Summary: design principles</h2>
+  <div class="cols3">
+    <div class="card"><h3>Make invalid states unrepresentable</h3><p>One enum instead of several booleans.</p></div>
+    <div class="card"><h3>Pure core, imperative shell</h3><p><code>reduce</code> is pure. <code>AsyncState</code> handles the async side effects.</p></div>
+    <div class="card"><h3>Unidirectional data flow</h3><p>Event → reducer → state → view.</p></div>
+    <div class="card"><h3>Concurrency-safe</h3><p>Everything is <code>Sendable</code>, the store is <code>@MainActor</code>, and the code compiles under Swift 6 strict concurrency.</p></div>
+    <div class="card"><h3>Good UX by default</h3><p>Previous data is kept, stale results are dropped, and cancellation is silent.</p></div>
+    <div class="card"><h3>Testable</h3><p>Pure reducer and injected clock.</p></div>
+  </div>
+  <p class="muted" style="margin-top:2vh">Questions?</p>
+</section>
+
+</div>
+<div class="footer" id="counter"></div>
+<div class="hint">← → / Space to navigate · F for fullscreen · ⌘P to export as PDF</div>
+
+<script>
+  const slides = [...document.querySelectorAll('section.slide')];
+  const counter = document.getElementById('counter');
+  let i = Math.max(0, Math.min(slides.length - 1, parseInt(location.hash.slice(1) || '1', 10) - 1));
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle('active', k === i));
+    counter.textContent = `${i + 1} / ${slides.length}`;
+    history.replaceState(null, '', `#${i + 1}`);
+  }
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); show(i - 1); }
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+    if (e.key === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('pre')) show(i + (e.clientX > innerWidth / 3 ? 1 : -1)); });
+  show(i);
+</script>
+</body>
+</html>
