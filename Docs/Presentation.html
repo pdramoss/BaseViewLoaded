@@ -152,7 +152,7 @@
     <tr><th>Type</th><th>Kind</th><th>Role</th></tr>
     <tr><td><code>Loaded&lt;Value&gt;</code></td><td>struct</td><td>A value plus the date it was loaded</td></tr>
     <tr><td><code>Loadable&lt;Value&gt;</code></td><td>enum</td><td>The phase: idle / loading / loaded / failed</td></tr>
-    <tr><td><code>LoadEvent&lt;Value&gt;</code></td><td>enum</td><td>Input: start / succeed / fail / cancel / reset</td></tr>
+    <tr><td><code>LoadEvent&lt;Value&gt;</code></td><td>enum</td><td>Input: start / finish (success or failure) / cancel / reset</td></tr>
     <tr><td><code>AsyncState&lt;Value&gt;</code></td><td>@MainActor @Observable class</td><td>Runs async work, sends events, publishes the phase</td></tr>
   </table>
   <p class="muted small">Unidirectional data flow: events go in, state comes out. Every type is <code>Sendable</code>.</p>
@@ -201,8 +201,7 @@
       <h3><code>LoadEvent</code>: what happened</h3>
 <pre><span class="k">enum</span> <span class="t">LoadEvent</span>&lt;Value&gt; {
     <span class="k">case</span> start
-    <span class="k">case</span> succeed(<span class="t">Value</span>, at: <span class="t">Date</span>)
-    <span class="k">case</span> fail(<span class="t">Error</span>)
+    <span class="k">case</span> finish(<span class="t">Result</span>&lt;Value, <span class="t">Error</span>&gt;, at: <span class="t">Date</span>)
     <span class="k">case</span> cancel
     <span class="k">case</span> reset
 }</pre>
@@ -248,9 +247,9 @@
       <text class="lbl" x="255" y="266" fill="#d1d1d6" text-anchor="middle">cancel</text>
       <text class="sub" x="255" y="282" text-anchor="middle">no previous</text>
 
-      <!-- loading → loaded (succeed / cancel with previous) -->
+      <!-- loading → loaded (finish success / cancel with previous) -->
       <path class="edge" d="M440,198 C460,110 530,82 606,84" stroke="#30d158" marker-end="url(#m-ok)"/>
-      <text class="lbl" x="430" y="160" fill="#30d158" text-anchor="end">succeed</text>
+      <text class="lbl" x="430" y="160" fill="#30d158" text-anchor="end">finish(.success)</text>
       <text class="sub" x="430" y="178" text-anchor="end">or cancel with previous</text>
 
       <!-- loaded → loading (refresh) -->
@@ -260,7 +259,7 @@
 
       <!-- loading → failed -->
       <path class="edge" d="M440,262 C460,350 530,378 606,376" stroke="#ff453a" marker-end="url(#m-bad)"/>
-      <text class="lbl" x="500" y="388" fill="#ff453a" text-anchor="end">fail</text>
+      <text class="lbl" x="500" y="388" fill="#ff453a" text-anchor="end">finish(.failure)</text>
 
       <!-- failed → loading (retry) -->
       <path class="edge" d="M610,348 C560,330 520,260 484,246" stroke="#5ac8fa" marker-end="url(#m-start)"/>
@@ -292,7 +291,7 @@
         <li><b>Pure function</b>: no side effects, no async code, easy to test.</li>
         <li>Returns <code>nil</code> when the event isn't valid in the current phase. The caller then keeps the current phase.</li>
         <li><code>start</code> always carries <code>current</code> forward as <code>previous</code>.</li>
-        <li><code>succeed</code>, <code>fail</code> and <code>cancel</code> only apply while <code>.loading</code>.</li>
+        <li><code>finish</code> and <code>cancel</code> only apply while <code>.loading</code>.</li>
       </ul>
     </div>
   </div>
@@ -303,7 +302,7 @@
   <h2>Transition table</h2>
   <div class="cols" style="grid-template-columns: 1.1fr 1fr">
     <table>
-      <tr><th>From \ Event</th><th>start</th><th>succeed</th><th>fail</th><th>cancel</th><th>reset</th></tr>
+      <tr><th>From \ Event</th><th>start</th><th>finish(.success)</th><th>finish(.failure)</th><th>cancel</th><th>reset</th></tr>
       <tr><td><span class="pill p-idle">idle</span></td><td>loading(nil)</td><td>—</td><td>—</td><td>—</td><td>idle</td></tr>
       <tr><td><span class="pill p-loading">loading(p)</span></td><td>loading(p)</td><td>loaded(new)</td><td>failed(e, p)</td><td>loaded(p) / idle</td><td>idle</td></tr>
       <tr><td><span class="pill p-loaded">loaded(o)</span></td><td>loading(o)</td><td>—</td><td>—</td><td>—</td><td>idle</td></tr>
@@ -312,9 +311,9 @@
 <pre><span class="k">switch</span> (<span class="k">self</span>, event) {
 <span class="k">case</span> (_, .start):
     .loading(previous: current)
-<span class="k">case</span> (.loading, .succeed(<span class="k">let</span> v, <span class="k">let</span> d)):
+<span class="k">case</span> (.loading, .finish(.success(<span class="k">let</span> v), <span class="k">let</span> d)):
     .loaded(<span class="t">Loaded</span>(value: v, updatedAt: d))
-<span class="k">case</span> (.loading(<span class="k">let</span> p), .fail(<span class="k">let</span> e)):
+<span class="k">case</span> (.loading(<span class="k">let</span> p), .finish(.failure(<span class="k">let</span> e), _)):
     .failed(e, previous: p)
 <span class="k">case</span> (.loading(<span class="k">let</span> p), .cancel):
     p.<span class="f">map</span> { .loaded($0) } ?? .idle
@@ -343,9 +342,10 @@
         <span class="f">send</span>(.start)
         <span class="k">let</span> event: <span class="t">LoadEvent</span>&lt;Value&gt;
         <span class="k">do</span> {
-            event = .succeed(<span class="k">try await</span> op(), at: <span class="f">now</span>())
+            event = .finish(.success(<span class="k">try await</span> op()), at: <span class="f">now</span>())
         } <span class="k">catch</span> {
-            event = <span class="t">Task</span>.isCancelled ? .cancel : .fail(error)
+            event = <span class="t">Task</span>.isCancelled ? .cancel
+                                       : .finish(.failure(error), at: <span class="f">now</span>())
         }
         <span class="k">guard</span> id == generation <span class="k">else</span> { <span class="k">return</span> }
         <span class="f">send</span>(event)
@@ -373,7 +373,7 @@
   <div class="cols">
     <div class="card">
       <h3>Cancel is not a failure</h3>
-      <p>If the operation throws because the surrounding <code>Task</code> was cancelled (for example, the view disappeared and <code>.task</code> was cancelled), <code>AsyncState</code> sends <code>.cancel</code>, not <code>.fail</code>.</p>
+      <p>If the operation throws because the surrounding <code>Task</code> was cancelled (for example, the view disappeared and <code>.task</code> was cancelled), <code>AsyncState</code> sends <code>.cancel</code>, not a <code>.finish(.failure)</code>.</p>
       <p><span class="pill p-loading">loading(prev)</span> → <span class="pill p-loaded">loaded(prev)</span><br>
          <span class="pill p-loading">loading(nil)</span> → <span class="pill p-idle">idle</span></p>
       <p class="muted">The user never sees a “cancelled” error.</p>
@@ -381,7 +381,7 @@
     <div class="card">
       <h3>The previous value is kept</h3>
       <p>The data you already have stays available while a refresh runs or after it fails:</p>
-      <p><span class="pill p-loaded">loaded(v1)</span> → start → <span class="pill p-loading">loading(v1)</span> → fail → <span class="pill p-failed">failed(e, v1)</span></p>
+      <p><span class="pill p-loaded">loaded(v1)</span> → start → <span class="pill p-loading">loading(v1)</span> → finish(.failure) → <span class="pill p-failed">failed(e, v1)</span></p>
       <p><code>phase.value</code> still returns <code>v1</code>, so the UI can show the old list with an error banner instead of a blank screen.</p>
     </div>
   </div>
@@ -428,7 +428,7 @@
       <h3>Reducer tests (pure)</h3>
 <pre><span class="k">var</span> phase: <span class="t">Loadable</span>&lt;[<span class="t">String</span>]&gt; = .idle
 phase = phase.<span class="f">reduce</span>(.start) ?? phase
-phase = phase.<span class="f">reduce</span>(.succeed([<span class="s">"a"</span>], at: date)) ?? phase
+phase = phase.<span class="f">reduce</span>(.finish(.success([<span class="s">"a"</span>]), at: date)) ?? phase
 <span class="f">#expect</span>(phase.value == [<span class="s">"a"</span>])</pre>
       <p>No async code, no mocks: just inputs and outputs. <span class="muted small">(LoadableReduceTests)</span></p>
     </div>

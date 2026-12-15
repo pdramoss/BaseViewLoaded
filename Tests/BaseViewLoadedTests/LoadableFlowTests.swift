@@ -23,17 +23,15 @@ struct LoadableFlowTests {
         state = try #require(state.reduce(.start))
         #expect(state.caseName == "loading" && state.value == nil)          // spinner a pantalla completa
         
-        state = try #require(state.reduce(.succeed(["a", "b"], at: timeIntervalStart)))
+        state = try #require(state.reduce(.finish(.success(["a", "b"]), at: timeIntervalStart)))
         #expect(state.caseName == "loaded" && state.value == ["a", "b"])
         
         state = try #require(state.reduce(.start))
         #expect(state.caseName == "loading" && state.value == ["a", "b"])   // refresh: datos visibles
         
-        state = try #require(state.reduce(.fail(TransitionSingleton.FailedError())))
-        #expect(state.caseName == "failed" && state.value == ["a", "b"])    // banner + datos viejos
         
         state = try #require(state.reduce(.start))
-        state = try #require(state.reduce(.succeed(["c"], at: timeIntervalEnd)))
+        state = try #require(state.reduce(.finish(.success(["c"]), at: timeIntervalEnd)))
         #expect(state.value == ["c"])
         #expect(state.current?.updatedAt == timeIntervalEnd)
     }

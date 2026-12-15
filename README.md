@@ -41,7 +41,7 @@ import BaseViewLoaded
 | --- | --- |
 | `Loaded<Value>` | A loaded value plus the date it was loaded (`updatedAt`). `isStale(after:now:)` reports whether it's older than a given interval. |
 | `Loadable<Value>` | The current phase: `.idle`, `.loading(previous:)`, `.loaded(_:)`, `.failed(_:previous:)`. |
-| `LoadEvent<Value>` | Something that happened: `.start`, `.succeed(_:at:)`, `.fail(_:)`, `.cancel`, `.reset`. |
+| `LoadEvent<Value>` | Something that happened: `.start`, `.finish(_:at:)` (with a `Result<Value, any Error>`), `.cancel`, `.reset`. |
 | `AsyncState<Value>` | A `@MainActor` `@Observable` class that runs async operations and moves through the phases for you. |
 
 `Loadable` also provides these convenience properties:
@@ -55,7 +55,7 @@ import BaseViewLoaded
 
 `Loadable.reduce(_:)` is a pure function. It returns the next phase, or `nil` when the event isn't valid in the current phase (the phase then stays the same).
 
-| From | `.start` | `.succeed` | `.fail` | `.cancel` | `.reset` |
+| From | `.start` | `.finish(.success)` | `.finish(.failure)` | `.cancel` | `.reset` |
 | --- | --- | --- | --- | --- | --- |
 | `.idle` | `.loading(nil)` | — | — | — | `.idle` |
 | `.loading(previous)` | `.loading(previous)` | `.loaded(new)` | `.failed(error, previous)` | `.loaded(previous)` or `.idle` | `.idle` |
@@ -105,8 +105,8 @@ struct ItemsView: View {
 What `AsyncState.load(_:)` does:
 
 - Sends `.start`, so any value already loaded stays visible while the reload runs.
-- Sends `.succeed` with the date from the injected `now` clock, or `.fail` if the operation throws.
-- Sends `.cancel` instead of `.fail` if the surrounding `Task` was cancelled.
+- Sends `.finish(.success(value), at:)` with the date from the injected `now` clock, or `.finish(.failure(error), at:)` if the operation throws.
+- Sends `.cancel` instead of `.finish(.failure)` if the surrounding `Task` was cancelled.
 - **Ignores old results**: each call to `load` or `reset()` increments a generation counter. A result that arrives after a newer call has started is dropped.
 
 `reset()` goes back to `.idle` and also drops any load that is still running.
@@ -116,7 +116,7 @@ What `AsyncState.load(_:)` does:
 ```swift
 var phase: Loadable<[String]> = .idle
 phase = phase.reduce(.start) ?? phase                       // .loading(previous: nil)
-phase = phase.reduce(.succeed(["a"], at: .now)) ?? phase    // .loaded(...)
+phase = phase.reduce(.finish(.success(["a"]), at: .now)) ?? phase    // .loaded(...)
 
 if phase.current?.isStale(after: 60) == true {
     // Older than 60 seconds; time to refresh.

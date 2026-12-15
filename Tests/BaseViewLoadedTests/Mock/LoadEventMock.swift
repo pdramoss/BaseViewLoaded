@@ -12,8 +12,7 @@ extension LoadEvent {
     var name: String {
         switch self {
         case .start: "start"
-        case .succeed: "succeed"
-        case .fail: "fail"
+        case .finish: "finish"
         case .cancel: "cancel"
         case .reset: "reset"
         }

@@ -26,19 +26,19 @@ struct LoadableReduceTests {
 
     @Test("succeed save the date")
     func succeedStoresDate() {
-        let next = Loadable<[String]>.loading(previous: nil).reduce(.succeed([TransitionSingleton.Constants.succeedString], at: timeIntervalEnd))
+        let next = Loadable<[String]>.loading(previous: nil).reduce(.finish(.success([TransitionSingleton.Constants.succeedString]), at: timeIntervalEnd))
         #expect(next?.current?.updatedAt == TransitionSingleton.shared.getTimeIntervalEnd())
     }
 
     @Test("fail keep the error")
     func failKeepsError() {
-        let next = Loadable<[String]>.loading(previous: TransitionSingleton.Constants.oldLoaded).reduce(.fail(TransitionSingleton.FailedError()))
+        let next = Loadable<[String]>.loading(previous: TransitionSingleton.Constants.oldLoaded).reduce(TransitionSingleton.Constants.failTimeIntervalEnd)
         #expect(next?.error is TransitionSingleton.FailedError)
     }
 
     @Test("Empty List .loaded")
     func emptyIsStillLoaded() {
-        let next = Loadable<[String]>.loading(previous: nil).reduce(.succeed([], at: timeIntervalEnd))
+        let next = Loadable<[String]>.loading(previous: nil).reduce(.finish(.success([]), at: timeIntervalEnd))
         #expect(next?.caseName == TransitionSingleton.Constants.loadedString)
         #expect(next?.value == [])
     }
