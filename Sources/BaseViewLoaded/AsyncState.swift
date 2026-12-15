@@ -29,9 +29,9 @@ public final class AsyncState<Value: Sendable> {
         let event: LoadEvent<Value>
         do {
             let value = try await operation()
-            event = .succeed(value, at: now())
+            event = .finish(.success(value), at: now())
         } catch {
-            event = Task.isCancelled ? .cancel : .fail(error)
+            event = Task.isCancelled ? .cancel : .finish(.failure(error), at: now())
         }
 
         guard id == generation else { return }

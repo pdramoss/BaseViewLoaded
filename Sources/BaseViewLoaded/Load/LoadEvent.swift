@@ -10,8 +10,8 @@ import Observation
 
 public enum LoadEvent<Value: Sendable>: Sendable {
     case start
-    case succeed(Value, at: Date)
-    case fail(any Error)
+    /// The operation finished, either with a value or with an error.
+    case finish(Result<Value, any Error>, at: Date)
     case cancel
     case reset
 }

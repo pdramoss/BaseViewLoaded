@@ -46,9 +46,9 @@ extension Loadable {
         switch (self, event) {
         case (_, .start):
                 .loading(previous: current)
-        case (.loading, .succeed(let value, let date)):
+        case (.loading, .finish(.success(let value), let date)):
                 .loaded(Loaded(value: value, updatedAt: date))
-        case (.loading(let previous), .fail(let error)):
+        case (.loading(let previous), .finish(.failure(let error), _)):
                 .failed(error, previous: previous)
         case (.loading(let previous), .cancel):
             previous.map { .loaded($0) } ?? .idle

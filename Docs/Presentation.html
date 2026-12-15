@@ -91,6 +91,27 @@
   <p class="muted">How the package works, from the data types to the SwiftUI view.</p>
 </section>
 
+<!-- Distribution: SPM vs CocoaPods -->
+<section class="slide">
+  <h2>Distribution: Swift Package Manager vs CocoaPods</h2>
+  <table>
+    <tr><th></th><th>Swift Package Manager</th><th>CocoaPods</th></tr>
+    <tr><td>Setup</td><td>Built into Xcode and the Swift toolchain</td><td>Needs Ruby, a gem install and <code>pod install</code></td></tr>
+    <tr><td>Manifest</td><td><code>Package.swift</code>: Swift code, checked by the compiler</td><td><code>Podfile</code> + <code>.podspec</code>: Ruby DSL</td></tr>
+    <tr><td>Project impact</td><td>Doesn't touch your <code>.xcodeproj</code></td><td>Generates a <code>Pods</code> project and an <code>.xcworkspace</code></td></tr>
+    <tr><td>Reproducible builds</td><td><code>Package.resolved</code></td><td><code>Podfile.lock</code></td></tr>
+    <tr><td>Swift 6 features</td><td>Per-target <code>swiftSettings</code>, language modes, macros</td><td>Limited, and macros are hard to support</td></tr>
+    <tr><td>Testing / CLI</td><td><code>swift build</code>, <code>swift test</code>, works without Xcode</td><td>Needs an Xcode project to build and test</td></tr>
+    <tr><td>Future</td><td>Apple's official tool, actively developed</td><td>Trunk is read-only: no new pods or versions</td></tr>
+  </table>
+  <h3>Why SPM is better for a framework like this one</h3>
+  <ul>
+    <li>Consumers just paste the repository URL into Xcode. There are no extra tools to install.</li>
+    <li>Our <code>Package.swift</code> enables <code>ApproachableConcurrency</code> per target, which a podspec can't express cleanly.</li>
+    <li>The tests run with <code>swift test</code>, so CI doesn't need a generated Xcode project.</li>
+  </ul>
+</section>
+
 <!-- 2. Problem -->
 <section class="slide">
   <h2>The problem</h2>
@@ -161,85 +182,110 @@
   </div>
 </section>
 
-<!-- 5. Loadable -->
+<!-- 5. The two enums -->
 <section class="slide">
-  <h2><code>Loadable&lt;Value&gt;</code>: the phase</h2>
+  <h2>The two enums: state and events</h2>
   <div class="cols">
-<pre><span class="k">public enum</span> <span class="t">Loadable</span>&lt;Value: <span class="t">Sendable</span>&gt;: <span class="t">Sendable</span> {
-    <span class="k">case</span> idle
-    <span class="k">case</span> loading(previous: <span class="t">Loaded</span>&lt;Value&gt;? = <span class="k">nil</span>)
-    <span class="k">case</span> loaded(<span class="t">Loaded</span>&lt;Value&gt;)
-    <span class="k">case</span> failed(<span class="k">any</span> <span class="t">Error</span>, previous: <span class="t">Loaded</span>&lt;Value&gt;? = <span class="k">nil</span>)
-}</pre>
     <div>
-      <p><span class="pill p-idle">idle</span> nothing requested yet</p>
-      <p><span class="pill p-loading">loading</span> request in flight, <b>keeps the previous value</b></p>
-      <p><span class="pill p-loaded">loaded</span> success, with a timestamp</p>
-      <p><span class="pill p-failed">failed</span> error, <b>keeps the previous value</b></p>
+      <h3><code>Loadable</code>: where we are</h3>
+<pre><span class="k">enum</span> <span class="t">Loadable</span>&lt;Value&gt; {
+    <span class="k">case</span> idle
+    <span class="k">case</span> loading(previous: <span class="t">Loaded</span>?)
+    <span class="k">case</span> loaded(<span class="t">Loaded</span>)
+    <span class="k">case</span> failed(<span class="t">Error</span>, previous: <span class="t">Loaded</span>?)
+}</pre>
+      <p class="small"><span class="pill p-loading">loading</span> and <span class="pill p-failed">failed</span> <b>keep the previous value</b>.
+      Helpers: <code>value</code>, <code>current</code>, <code>isLoading</code>, <code>error</code>.</p>
     </div>
-  </div>
-  <h3>Convenience properties</h3>
-  <table>
-    <tr><td><code>current</code></td><td>the <code>Loaded</code> in any phase: the previous one while loading or after a failure</td></tr>
-    <tr><td><code>value</code></td><td><code>current?.value</code></td></tr>
-    <tr><td><code>isLoading</code></td><td><code>true</code> only in <code>.loading</code></td></tr>
-    <tr><td><code>error</code></td><td>the error only in <code>.failed</code></td></tr>
-  </table>
-</section>
-
-<!-- 6. LoadEvent -->
-<section class="slide">
-  <h2><code>LoadEvent&lt;Value&gt;</code>: what can happen</h2>
-<pre><span class="k">public enum</span> <span class="t">LoadEvent</span>&lt;Value: <span class="t">Sendable</span>&gt;: <span class="t">Sendable</span> {
+    <div>
+      <h3><code>LoadEvent</code>: what happened</h3>
+<pre><span class="k">enum</span> <span class="t">LoadEvent</span>&lt;Value&gt; {
     <span class="k">case</span> start
     <span class="k">case</span> succeed(<span class="t">Value</span>, at: <span class="t">Date</span>)
-    <span class="k">case</span> fail(<span class="k">any</span> <span class="t">Error</span>)
+    <span class="k">case</span> fail(<span class="t">Error</span>)
     <span class="k">case</span> cancel
     <span class="k">case</span> reset
 }</pre>
-  <div class="cols3">
-    <div class="card"><h3>start</h3><p>A request begins.</p></div>
-    <div class="card"><h3>succeed / fail</h3><p>The request finished. <code>succeed</code> includes the timestamp.</p></div>
-    <div class="card"><h3>cancel / reset</h3><p>The task was cancelled, or the user wants to go back to the beginning.</p></div>
+      <p class="small">Events describe <b>what happened</b>. The reducer decides <b>what it means</b> for the state.</p>
+    </div>
   </div>
-  <p class="muted">Events describe <b>what happened</b>. The reducer decides <b>what that means</b> for the state.</p>
 </section>
 
 <!-- 7. State machine -->
 <section class="slide">
   <h2>The state machine: <code>reduce(_:) -&gt; Loadable?</code></h2>
   <div class="cols" style="grid-template-columns: 1.15fr 1fr; align-items:center">
-    <svg viewBox="0 0 640 380" width="100%">
+    <svg viewBox="0 45 810 365" width="100%" font-family="ui-monospace, Menlo, monospace">
+      <style>
+        .lbl { font-size: 14px; paint-order: stroke; stroke: #0f1420; stroke-width: 6px; stroke-linejoin: round; }
+        .sub { font-size: 12px; fill: #9aa5bd; paint-order: stroke; stroke: #0f1420; stroke-width: 6px; stroke-linejoin: round; }
+        .edge { fill: none; stroke-width: 2.2; }
+        .name { font-size: 20px; font-weight: 700; }
+        .payload { font-size: 12.5px; fill: #c7cede; }
+      </style>
       <defs>
-        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#9aa5bd"/></marker>
+        <marker id="m-start" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5ac8fa"/></marker>
+        <marker id="m-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#30d158"/></marker>
+        <marker id="m-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff453a"/></marker>
+        <marker id="m-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9aa5bd"/></marker>
+        <filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#000" flood-opacity="0.45"/></filter>
       </defs>
-      <!-- nodes -->
-      <rect x="20" y="160" width="120" height="56" rx="28" fill="#2c2c30" stroke="#8e8e93"/>
-      <text x="80" y="194" fill="#d1d1d6" font-size="18" text-anchor="middle">idle</text>
-      <rect x="250" y="160" width="140" height="56" rx="28" fill="#0a3a55" stroke="#5ac8fa"/>
-      <text x="320" y="194" fill="#5ac8fa" font-size="18" text-anchor="middle">loading</text>
-      <rect x="500" y="40" width="120" height="56" rx="28" fill="#0e3d1d" stroke="#30d158"/>
-      <text x="560" y="74" fill="#30d158" font-size="18" text-anchor="middle">loaded</text>
-      <rect x="500" y="280" width="120" height="56" rx="28" fill="#4a1412" stroke="#ff453a"/>
-      <text x="560" y="314" fill="#ff453a" font-size="18" text-anchor="middle">failed</text>
-      <!-- edges -->
-      <path d="M140,180 L248,180" stroke="#9aa5bd" fill="none" marker-end="url(#a)"/>
-      <text x="194" y="172" fill="#ff9f0a" font-size="13" text-anchor="middle">start</text>
-      <path d="M248,200 L142,200" stroke="#9aa5bd" fill="none" marker-end="url(#a)"/>
-      <text x="194" y="220" fill="#ff9f0a" font-size="12" text-anchor="middle">cancel (no prev)</text>
-      <path d="M380,164 L500,80" stroke="#9aa5bd" fill="none" marker-end="url(#a)"/>
-      <text x="420" y="110" fill="#ff9f0a" font-size="13">succeed</text>
-      <path d="M520,96 L370,160" stroke="#9aa5bd" fill="none" stroke-dasharray="5 4" marker-end="url(#a)"/>
-      <text x="470" y="150" fill="#ff9f0a" font-size="12">start</text>
-      <path d="M380,212 L500,296" stroke="#9aa5bd" fill="none" marker-end="url(#a)"/>
-      <text x="430" y="242" fill="#ff9f0a" font-size="13">fail</text>
-      <path d="M520,280 L370,216" stroke="#9aa5bd" fill="none" stroke-dasharray="5 4" marker-end="url(#a)"/>
-      <text x="400" y="280" fill="#ff9f0a" font-size="12">start</text>
-      <path d="M600,96 C640,140 640,140 618,62" stroke="none" fill="none"/>
-      <text x="560" y="20" fill="#9aa5bd" font-size="12" text-anchor="middle">cancel (with prev) → loaded(prev)</text>
-      <path d="M320,160 C320,100 300,90 320,40 L498,52" stroke="#9aa5bd" fill="none" stroke-dasharray="2 4" marker-end="url(#a)"/>
-      <text x="80" y="370" fill="#9aa5bd" font-size="13">reset: any phase → idle</text>
+
+      <!-- initial marker -->
+      <circle cx="110" cy="140" r="8" fill="#d1d1d6"/>
+      <path class="edge" d="M110,149 L110,194" stroke="#9aa5bd" marker-end="url(#m-gray)"/>
+      <text class="sub" x="124" y="145">initial</text>
+
+      <!-- reset (from any phase) -->
+      <path class="edge" d="M110,356 L110,266" stroke="#9aa5bd" stroke-dasharray="6 5" marker-end="url(#m-gray)"/>
+      <text class="lbl" x="110" y="378" fill="#d1d1d6" text-anchor="middle">reset</text>
+      <text class="sub" x="110" y="396" text-anchor="middle">from any phase</text>
+
+      <!-- idle ⇄ loading -->
+      <path class="edge" d="M190,218 L316,218" stroke="#5ac8fa" marker-end="url(#m-start)"/>
+      <text class="lbl" x="253" y="208" fill="#5ac8fa" text-anchor="middle">start</text>
+      <path class="edge" d="M320,244 L194,244" stroke="#9aa5bd" marker-end="url(#m-gray)"/>
+      <text class="lbl" x="255" y="266" fill="#d1d1d6" text-anchor="middle">cancel</text>
+      <text class="sub" x="255" y="282" text-anchor="middle">no previous</text>
+
+      <!-- loading → loaded (succeed / cancel with previous) -->
+      <path class="edge" d="M440,198 C460,110 530,82 606,84" stroke="#30d158" marker-end="url(#m-ok)"/>
+      <text class="lbl" x="430" y="160" fill="#30d158" text-anchor="end">succeed</text>
+      <text class="sub" x="430" y="178" text-anchor="end">or cancel with previous</text>
+
+      <!-- loaded → loading (refresh) -->
+      <path class="edge" d="M610,112 C560,130 520,200 484,214" stroke="#5ac8fa" marker-end="url(#m-start)"/>
+      <text class="lbl" x="566" y="178" fill="#5ac8fa">start</text>
+      <text class="sub" x="566" y="194">refresh, keeps value</text>
+
+      <!-- loading → failed -->
+      <path class="edge" d="M440,262 C460,350 530,378 606,376" stroke="#ff453a" marker-end="url(#m-bad)"/>
+      <text class="lbl" x="500" y="388" fill="#ff453a" text-anchor="end">fail</text>
+
+      <!-- failed → loading (retry) -->
+      <path class="edge" d="M610,348 C560,330 520,260 484,246" stroke="#5ac8fa" marker-end="url(#m-start)"/>
+      <text class="lbl" x="566" y="280" fill="#5ac8fa">start</text>
+      <text class="sub" x="566" y="296">retry, keeps value</text>
+
+      <!-- loading self-loop -->
+      <path class="edge" d="M362,264 C342,334 420,334 404,268" stroke="#5ac8fa" marker-end="url(#m-start)"/>
+      <text class="lbl" x="382" y="346" fill="#5ac8fa" text-anchor="middle">start</text>
+
+      <!-- states -->
+      <g filter="url(#glow)">
+        <rect x="30" y="198" width="160" height="64" rx="18" fill="#2c2c30" stroke="#8e8e93" stroke-width="2"/>
+        <rect x="320" y="198" width="160" height="64" rx="18" fill="#0a3a55" stroke="#5ac8fa" stroke-width="2"/>
+        <rect x="610" y="58" width="160" height="64" rx="18" fill="#0e3d1d" stroke="#30d158" stroke-width="2"/>
+        <rect x="610" y="338" width="160" height="64" rx="18" fill="#4a1412" stroke="#ff453a" stroke-width="2"/>
+      </g>
+      <text class="name" x="110" y="228" fill="#d1d1d6" text-anchor="middle">idle</text>
+      <text class="payload" x="110" y="249" text-anchor="middle">no value</text>
+      <text class="name" x="400" y="228" fill="#5ac8fa" text-anchor="middle">loading</text>
+      <text class="payload" x="400" y="249" text-anchor="middle">previous?</text>
+      <text class="name" x="690" y="88" fill="#30d158" text-anchor="middle">loaded</text>
+      <text class="payload" x="690" y="109" text-anchor="middle">value + updatedAt</text>
+      <text class="name" x="690" y="368" fill="#ff453a" text-anchor="middle">failed</text>
+      <text class="payload" x="690" y="389" text-anchor="middle">error, previous?</text>
     </svg>
     <div>
       <ul>
