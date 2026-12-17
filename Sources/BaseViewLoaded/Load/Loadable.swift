@@ -58,4 +58,20 @@ extension Loadable {
             nil
         }
     }
+
+    /// Applies `event` to this phase in place and notifies `send` about the transition.
+    ///
+    /// The closure is only called when the event is valid for the current phase,
+    /// receiving the event that was handled and the resulting phase.
+    /// Invalid events leave the phase unchanged and the closure is not called.
+    ///
+    /// - Returns: `true` if the phase changed, `false` if the event was ignored.
+    @discardableResult
+    public mutating func send(_ event: LoadEvent<Value>,
+                              _ send: (_ event: LoadEvent<Value>, _ phase: Loadable) -> Void = { _, _ in }) -> Bool {
+        guard let next = reduce(event) else { return false }
+        self = next
+        send(event, next)
+        return true
+    }
 }

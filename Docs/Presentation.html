@@ -87,29 +87,102 @@
 <section class="slide title-slide">
   <div class="tag">Swift Package · iOS 27 / macOS 27 · Swift 6.4</div>
   <h1>BaseViewLoaded</h1>
-  <p style="font-size:2vw" class="muted">A small, type-safe state machine for loading asynchronous data in SwiftUI.</p>
-  <p class="muted">How the package works, from the data types to the SwiftUI view.</p>
+  <p style="font-size:2vw" class="muted">How a reusable framework (a Swift package) works in Xcode, and why it matters for software architecture.</p>
+  <p class="muted">Case study: a small library that manages the <b>loading / loaded / error</b> states of any screen. No iOS experience needed: every Apple-specific term is explained.</p>
+</section>
+
+<!-- Vocabulary: tools and project -->
+<section class="slide">
+  <h2>Vocabulary 1: Apple tools, translated</h2>
+  <table>
+    <tr><th>Apple / Swift term</th><th>What it is</th><th>Similar to</th></tr>
+    <tr><td>Xcode</td><td>Apple's IDE for building iOS and macOS apps</td><td>Visual Studio, Android Studio, IntelliJ</td></tr>
+    <tr><td>Swift</td><td>Apple's programming language: compiled and statically typed</td><td>Kotlin, C#, Rust</td></tr>
+    <tr><td>Framework / Swift package</td><td>A reusable library with its own code, tests and public API</td><td>npm package, Maven/Gradle module, NuGet package</td></tr>
+    <tr><td>Swift Package Manager (SPM)</td><td>The official dependency manager, built into Xcode</td><td>npm, Maven, Gradle, pip, NuGet</td></tr>
+    <tr><td><code>Package.swift</code></td><td>The package manifest: name, platforms, dependencies, targets</td><td><code>package.json</code>, <code>pom.xml</code>, <code>build.gradle</code></td></tr>
+    <tr><td><code>Package.resolved</code></td><td>Lock file with the exact dependency versions</td><td><code>package-lock.json</code>, <code>poetry.lock</code></td></tr>
+    <tr><td>Target / Product</td><td>A target is one build unit (library code or tests). A product is what the package exports to apps.</td><td>Gradle module / published artifact</td></tr>
+    <tr><td>CocoaPods</td><td>An older, community-run dependency manager written in Ruby</td><td>A third-party build tool replaced by the official one</td></tr>
+    <tr><td>SwiftUI</td><td>Apple's declarative UI framework: the screen is a function of the state</td><td>React, Jetpack Compose, Flutter</td></tr>
+  </table>
+</section>
+
+<!-- What is a Swift package -->
+<section class="slide">
+  <h2>What is a Swift package?</h2>
+  <div class="cols">
+    <div>
+      <h3>Anatomy of this package</h3>
+<pre>BaseViewLoaded/
+├── Package.swift          <span class="c">← manifest (like package.json)</span>
+├── Sources/BaseViewLoaded/ <span class="c">← the library code</span>
+│   ├── Load/
+│   │   ├── Loaded.swift
+│   │   ├── Loadable.swift
+│   │   └── LoadEvent.swift
+│   └── AsyncState.swift
+└── Tests/BaseViewLoadedTests/ <span class="c">← unit tests</span></pre>
+<pre><span class="k">let</span> package = <span class="t">Package</span>(
+    name: <span class="s">"BaseViewLoaded"</span>,
+    platforms: [.iOS(.v27), .macOS(.v27)],
+    products: [.library(name: <span class="s">"BaseViewLoaded"</span>, ...)],
+    targets: [
+        .target(name: <span class="s">"BaseViewLoaded"</span>),
+        .testTarget(name: <span class="s">"BaseViewLoadedTests"</span>, ...),
+    ]
+)</pre>
+    </div>
+    <div>
+      <h3>How an app uses it</h3>
+      <ol>
+        <li>In Xcode: <b>File ▸ Add Package Dependencies</b>, then paste the Git URL (like <code>npm install</code>).</li>
+        <li>In the code: <code>import BaseViewLoaded</code>.</li>
+        <li>The app sees <b>only what is marked <code>public</code></b>. Everything else stays internal (hidden).</li>
+        <li>Versions are <b>Git tags</b> following semantic versioning (e.g. <code>1.2.0</code>). The app chooses when to upgrade.</li>
+      </ol>
+      <p class="muted small">The package builds and tests on its own with <code>swift build</code> / <code>swift test</code>, without any app.</p>
+    </div>
+  </div>
 </section>
 
 <!-- Distribution: SPM vs CocoaPods -->
 <section class="slide">
   <h2>Distribution: Swift Package Manager vs CocoaPods</h2>
+  <p class="muted small">Two ways to share a library with iOS apps. SPM is Apple's official tool (think npm or Maven). CocoaPods is the older, community-run alternative.</p>
   <table>
     <tr><th></th><th>Swift Package Manager</th><th>CocoaPods</th></tr>
-    <tr><td>Setup</td><td>Built into Xcode and the Swift toolchain</td><td>Needs Ruby, a gem install and <code>pod install</code></td></tr>
+    <tr><td>Setup</td><td>Built into Xcode and the Swift toolchain</td><td>Needs Ruby, installing the CocoaPods gem (a Ruby package) and running <code>pod install</code></td></tr>
     <tr><td>Manifest</td><td><code>Package.swift</code>: Swift code, checked by the compiler</td><td><code>Podfile</code> + <code>.podspec</code>: Ruby DSL</td></tr>
-    <tr><td>Project impact</td><td>Doesn't touch your <code>.xcodeproj</code></td><td>Generates a <code>Pods</code> project and an <code>.xcworkspace</code></td></tr>
-    <tr><td>Reproducible builds</td><td><code>Package.resolved</code></td><td><code>Podfile.lock</code></td></tr>
-    <tr><td>Swift 6 features</td><td>Per-target <code>swiftSettings</code>, language modes, macros</td><td>Limited, and macros are hard to support</td></tr>
+    <tr><td>Project impact</td><td>Doesn't modify your Xcode project file (<code>.xcodeproj</code>)</td><td>Generates an extra <code>Pods</code> project and a workspace that wraps your project</td></tr>
+    <tr><td>Lock file (reproducible builds)</td><td><code>Package.resolved</code></td><td><code>Podfile.lock</code></td></tr>
+    <tr><td>Swift 6 features</td><td>Compiler settings per target, Swift language versions, macros (compile-time code generation)</td><td>Limited, and macros are hard to support</td></tr>
     <tr><td>Testing / CLI</td><td><code>swift build</code>, <code>swift test</code>, works without Xcode</td><td>Needs an Xcode project to build and test</td></tr>
-    <tr><td>Future</td><td>Apple's official tool, actively developed</td><td>Trunk is read-only: no new pods or versions</td></tr>
+    <tr><td>Future</td><td>Apple's official tool, actively developed</td><td>Its central registry (Trunk) is read-only: no new libraries or versions</td></tr>
   </table>
   <h3>Why SPM is better for a framework like this one</h3>
   <ul>
     <li>Consumers just paste the repository URL into Xcode. There are no extra tools to install.</li>
-    <li>Our <code>Package.swift</code> enables <code>ApproachableConcurrency</code> per target, which a podspec can't express cleanly.</li>
-    <li>The tests run with <code>swift test</code>, so CI doesn't need a generated Xcode project.</li>
+    <li>Our <code>Package.swift</code> turns on a Swift concurrency compiler setting (<code>ApproachableConcurrency</code>) per target. A CocoaPods spec can't express that cleanly.</li>
+    <li>The tests run from the command line with <code>swift test</code>, so a CI server (continuous integration) doesn't need a generated Xcode project.</li>
   </ul>
+</section>
+
+<!-- Vocabulary: language concepts -->
+<section class="slide">
+  <h2>Vocabulary 2: Swift concepts used in the code</h2>
+  <table>
+    <tr><th>Swift concept</th><th>What it means</th><th>Similar to</th></tr>
+    <tr><td><code>struct</code> / <code>class</code></td><td>A struct is a value type (copied on assignment). A class is a reference type (shared).</td><td>C# struct / class</td></tr>
+    <tr><td><code>enum</code> with associated values</td><td>A value that is exactly one of several cases, and each case can carry data</td><td>TypeScript discriminated union, Kotlin sealed class, Rust enum</td></tr>
+    <tr><td>Optional: <code>T?</code>, <code>nil</code></td><td>A value that may be missing (<code>nil</code> = null). The compiler forces you to handle it.</td><td>Kotlin / TypeScript null safety, Java <code>Optional</code></td></tr>
+    <tr><td>Generics: <code>&lt;Value&gt;</code></td><td>Code that works for any type</td><td>Java, C#, TypeScript generics</td></tr>
+    <tr><td><code>async</code> / <code>await</code>, <code>Task</code></td><td>Asynchronous code. A <code>Task</code> is a unit of async work that can be cancelled.</td><td>JS Promise, C# Task, Kotlin coroutine</td></tr>
+    <tr><td><code>@State</code>, <code>@Observable</code></td><td>State the UI watches: the screen redraws automatically when it changes</td><td>React <code>useState</code>, MobX, Vue <code>ref</code></td></tr>
+    <tr><td><code>@MainActor</code></td><td>This code always runs on the main (UI) thread</td><td>Android main thread, JS event loop</td></tr>
+    <tr><td><code>Sendable</code></td><td>A compiler-checked promise that a type is safe to share between threads</td><td>Rust <code>Send</code></td></tr>
+    <tr><td>Reducer</td><td>A pure function: (current state, event) → next state</td><td>Redux reducer, React <code>useReducer</code></td></tr>
+  </table>
 </section>
 
 <!-- 2. Problem -->
@@ -117,21 +190,52 @@
   <h2>The problem</h2>
   <div class="cols">
     <div>
-      <p>The usual way to write a loading screen:</p>
+      <p>The usual way to write a loading screen: three separate pieces of UI state (like three <code>useState</code> hooks in React):</p>
 <pre><span class="k">@State var</span> isLoading = <span class="k">false</span>
 <span class="k">@State var</span> error: <span class="t">Error</span>?
 <span class="k">@State var</span> items: [<span class="t">String</span>] = []</pre>
     </div>
     <div>
       <ul>
-        <li><b>Impossible states</b> are allowed: <code>isLoading == true</code> and <code>error != nil</code> at the same time.</li>
+        <li><b>Impossible states</b> are allowed: “loading” and “error” can both be true at the same time.</li>
         <li><b>Data disappears</b> during a refresh, so the screen flickers.</li>
         <li><b>Race conditions</b>: a slow, old request can finish last and overwrite newer data.</li>
         <li><b>Cancellation</b> gets reported to the user as an error.</li>
       </ul>
     </div>
   </div>
-  <p class="muted">BaseViewLoaded replaces those separate flags with <b>one enum</b> and a <b>pure transition function</b>.</p>
+  <p class="muted">BaseViewLoaded replaces those separate flags with <b>one enum</b> (a value that is exactly one state at a time) and a <b>pure transition function</b>.</p>
+</section>
+
+<!-- Evidence: why loading states matter -->
+<section class="slide">
+  <h2>Why loading states matter: the evidence</h2>
+  <div class="cols3">
+    <div class="card">
+      <p style="font-size:4vw; margin:0; color:var(--accent); font-weight:700">86%</p>
+      <p>of participants preferred having a progress indicator, even though it didn't make the task faster.</p>
+      <p class="muted small">Myers, “The importance of percent-done progress indicators”, CHI ’85</p>
+    </div>
+    <div class="card">
+      <p style="font-size:4vw; margin:0; color:var(--ok); font-weight:700">3×</p>
+      <p>longer: how much more patiently users waited when they saw an animated progress indicator instead of nothing.</p>
+      <p class="muted small">Nielsen Norman Group, “Progress Indicators Make a Slow System Less Insufferable” (Univ. of Nebraska–Lincoln study)</p>
+    </div>
+    <div class="card">
+      <p style="font-size:4vw; margin:0; color:var(--bad); font-weight:700">53%</p>
+      <p>of mobile site visits are abandoned when a page takes longer than 3 seconds to load.</p>
+      <p class="muted small">Google / DoubleClick, “The Need for Mobile Speed” (2016), as widely cited</p>
+    </div>
+  </div>
+  <h3>Nielsen’s response-time limits, and what our package shows for each</h3>
+  <table>
+    <tr><th>Wait</th><th>What the user experiences</th><th>What to show</th><th>BaseViewLoaded</th></tr>
+    <tr><td>&lt; 0.1 s</td><td>Feels instantaneous</td><td>Just the result</td><td><b>loaded</b></td></tr>
+    <tr><td>0.1 – 1 s</td><td>Notices the delay but keeps their flow of thought</td><td>Keep the current content</td><td><b>loading</b>, old data stays visible</td></tr>
+    <tr><td>1 – 10 s</td><td>Needs to see that the app is working</td><td>A spinner</td><td><b>loading</b>, no data yet → spinner</td></tr>
+    <tr><td>&gt; 10 s</td><td>Attention drifts to other tasks</td><td>Progress plus a way to cancel</td><td><b>cancel</b> restores the old data</td></tr>
+  </table>
+  <p class="muted small">Nielsen, “Response Times: The 3 Important Limits”, NN/g (from <i>Usability Engineering</i>, 1993)</p>
 </section>
 
 <!-- 3. Architecture overview -->
@@ -144,18 +248,18 @@
     <div class="arrow">→</div>
     <div class="box"><b>Loadable</b>current phase<br><span class="muted small">holds Loaded</span></div>
     <div class="arrow">→</div>
-    <div class="box"><b>AsyncState</b>@Observable store</div>
+    <div class="box"><b>AsyncState</b>observable store</div>
     <div class="arrow">→</div>
-    <div class="box"><b>SwiftUI View</b>switch on phase</div>
+    <div class="box"><b>SwiftUI View</b>draws the state</div>
   </div>
   <table>
     <tr><th>Type</th><th>Kind</th><th>Role</th></tr>
-    <tr><td><code>Loaded&lt;Value&gt;</code></td><td>struct</td><td>A value plus the date it was loaded</td></tr>
-    <tr><td><code>Loadable&lt;Value&gt;</code></td><td>enum</td><td>The phase: idle / loading / loaded / failed</td></tr>
-    <tr><td><code>LoadEvent&lt;Value&gt;</code></td><td>enum</td><td>Input: start / finish (success or failure) / cancel / reset</td></tr>
-    <tr><td><code>AsyncState&lt;Value&gt;</code></td><td>@MainActor @Observable class</td><td>Runs async work, sends events, publishes the phase</td></tr>
+    <tr><td><code>Loaded&lt;Value&gt;</code></td><td>struct (value type)</td><td>The data plus the date it was loaded</td></tr>
+    <tr><td><code>Loadable&lt;Value&gt;</code></td><td>enum (tagged union)</td><td>The current state: idle / loading / loaded / failed</td></tr>
+    <tr><td><code>LoadEvent&lt;Value&gt;</code></td><td>enum (tagged union)</td><td>What happened: start / finish (success or failure) / cancel / reset</td></tr>
+    <tr><td><code>AsyncState&lt;Value&gt;</code></td><td>class, on the UI thread, observed by the UI</td><td>Runs the async work, sends events, publishes the state</td></tr>
   </table>
-  <p class="muted small">Unidirectional data flow: events go in, state comes out. Every type is <code>Sendable</code>.</p>
+  <p class="muted small">Unidirectional data flow, as in Redux: events go in, state comes out. <code>&lt;Value&gt;</code> is a generic: the type of data being loaded. Every type is <code>Sendable</code> (safe to share between threads).</p>
 </section>
 
 <!-- 4. Loaded -->
@@ -176,8 +280,8 @@
     <ul>
       <li>Records <b>when</b> the data arrived, as well as the data itself.</li>
       <li><code>isStale(after:)</code> answers “is it time to refresh?”, e.g. older than 60 seconds.</li>
-      <li><code>now</code> is a parameter, so the check is deterministic in tests.</li>
-      <li>Conditionally <code>Equatable</code>: comparable when <code>Value</code> is.</li>
+      <li><code>now</code> is a parameter, so tests can pass a fixed date and always get the same result.</li>
+      <li>Can be compared with <code>==</code> (<code>Equatable</code>) whenever the data inside can.</li>
     </ul>
   </div>
 </section>
@@ -194,7 +298,8 @@
     <span class="k">case</span> loaded(<span class="t">Loaded</span>)
     <span class="k">case</span> failed(<span class="t">Error</span>, previous: <span class="t">Loaded</span>?)
 }</pre>
-      <p class="small"><span class="pill p-loading">loading</span> and <span class="pill p-failed">failed</span> <b>keep the previous value</b>.
+      <p class="small">Exactly one case at a time. Each case carries its own data, like a TypeScript discriminated union. <code>Loaded?</code> means “optional”: there may be no data yet.
+      <span class="pill p-loading">loading</span> and <span class="pill p-failed">failed</span> <b>keep the old data</b>.
       Helpers: <code>value</code>, <code>current</code>, <code>isLoading</code>, <code>error</code>.</p>
     </div>
     <div>
@@ -205,7 +310,7 @@
     <span class="k">case</span> cancel
     <span class="k">case</span> reset
 }</pre>
-      <p class="small">Events describe <b>what happened</b>. The reducer decides <b>what it means</b> for the state.</p>
+      <p class="small">Events describe <b>what happened</b>. The reducer decides <b>what it means</b> for the state. <code>Result</code> holds either the data (<code>.success</code>) or an error (<code>.failure</code>).</p>
     </div>
   </div>
 </section>
@@ -245,17 +350,17 @@
       <text class="lbl" x="253" y="208" fill="#5ac8fa" text-anchor="middle">start</text>
       <path class="edge" d="M320,244 L194,244" stroke="#9aa5bd" marker-end="url(#m-gray)"/>
       <text class="lbl" x="255" y="266" fill="#d1d1d6" text-anchor="middle">cancel</text>
-      <text class="sub" x="255" y="282" text-anchor="middle">no previous</text>
+      <text class="sub" x="255" y="282" text-anchor="middle">no old data</text>
 
       <!-- loading → loaded (finish success / cancel with previous) -->
       <path class="edge" d="M440,198 C460,110 530,82 606,84" stroke="#30d158" marker-end="url(#m-ok)"/>
       <text class="lbl" x="430" y="160" fill="#30d158" text-anchor="end">finish(.success)</text>
-      <text class="sub" x="430" y="178" text-anchor="end">or cancel with previous</text>
+      <text class="sub" x="430" y="178" text-anchor="end">or cancel (old data restored)</text>
 
       <!-- loaded → loading (refresh) -->
       <path class="edge" d="M610,112 C560,130 520,200 484,214" stroke="#5ac8fa" marker-end="url(#m-start)"/>
       <text class="lbl" x="566" y="178" fill="#5ac8fa">start</text>
-      <text class="sub" x="566" y="194">refresh, keeps value</text>
+      <text class="sub" x="566" y="194">refresh, keeps data</text>
 
       <!-- loading → failed -->
       <path class="edge" d="M440,262 C460,350 530,378 606,376" stroke="#ff453a" marker-end="url(#m-bad)"/>
@@ -264,7 +369,7 @@
       <!-- failed → loading (retry) -->
       <path class="edge" d="M610,348 C560,330 520,260 484,246" stroke="#5ac8fa" marker-end="url(#m-start)"/>
       <text class="lbl" x="566" y="280" fill="#5ac8fa">start</text>
-      <text class="sub" x="566" y="296">retry, keeps value</text>
+      <text class="sub" x="566" y="296">retry, keeps data</text>
 
       <!-- loading self-loop -->
       <path class="edge" d="M362,264 C342,334 420,334 404,268" stroke="#5ac8fa" marker-end="url(#m-start)"/>
@@ -278,20 +383,20 @@
         <rect x="610" y="338" width="160" height="64" rx="18" fill="#4a1412" stroke="#ff453a" stroke-width="2"/>
       </g>
       <text class="name" x="110" y="228" fill="#d1d1d6" text-anchor="middle">idle</text>
-      <text class="payload" x="110" y="249" text-anchor="middle">no value</text>
+      <text class="payload" x="110" y="249" text-anchor="middle">no data</text>
       <text class="name" x="400" y="228" fill="#5ac8fa" text-anchor="middle">loading</text>
-      <text class="payload" x="400" y="249" text-anchor="middle">previous?</text>
+      <text class="payload" x="400" y="249" text-anchor="middle">old data, if any</text>
       <text class="name" x="690" y="88" fill="#30d158" text-anchor="middle">loaded</text>
-      <text class="payload" x="690" y="109" text-anchor="middle">value + updatedAt</text>
+      <text class="payload" x="690" y="109" text-anchor="middle">data + timestamp</text>
       <text class="name" x="690" y="368" fill="#ff453a" text-anchor="middle">failed</text>
-      <text class="payload" x="690" y="389" text-anchor="middle">error, previous?</text>
+      <text class="payload" x="690" y="389" text-anchor="middle">error + old data</text>
     </svg>
     <div>
       <ul>
-        <li><b>Pure function</b>: no side effects, no async code, easy to test.</li>
-        <li>Returns <code>nil</code> when the event isn't valid in the current phase. The caller then keeps the current phase.</li>
-        <li><code>start</code> always carries <code>current</code> forward as <code>previous</code>.</li>
-        <li><code>finish</code> and <code>cancel</code> only apply while <code>.loading</code>.</li>
+        <li><b>Pure function</b>, like a Redux reducer: (state, event) → next state. No side effects, no async code, easy to test.</li>
+        <li>Returns <code>nil</code> (Swift's null) when the event makes no sense in the current state. The state then stays the same.</li>
+        <li><code>start</code> always carries the current data forward, so it stays on screen.</li>
+        <li><code>finish</code> and <code>cancel</code> only apply while loading.</li>
       </ul>
     </div>
   </div>
@@ -303,10 +408,10 @@
   <div class="cols" style="grid-template-columns: 1.1fr 1fr">
     <table>
       <tr><th>From \ Event</th><th>start</th><th>finish(.success)</th><th>finish(.failure)</th><th>cancel</th><th>reset</th></tr>
-      <tr><td><span class="pill p-idle">idle</span></td><td>loading(nil)</td><td>—</td><td>—</td><td>—</td><td>idle</td></tr>
-      <tr><td><span class="pill p-loading">loading(p)</span></td><td>loading(p)</td><td>loaded(new)</td><td>failed(e, p)</td><td>loaded(p) / idle</td><td>idle</td></tr>
-      <tr><td><span class="pill p-loaded">loaded(o)</span></td><td>loading(o)</td><td>—</td><td>—</td><td>—</td><td>idle</td></tr>
-      <tr><td><span class="pill p-failed">failed(_, p)</span></td><td>loading(p)</td><td>—</td><td>—</td><td>—</td><td>idle</td></tr>
+      <tr><td><span class="pill p-idle">idle</span></td><td>loading, no data</td><td>—</td><td>—</td><td>—</td><td>idle</td></tr>
+      <tr><td><span class="pill p-loading">loading</span></td><td>loading, keeps old data</td><td>loaded with the new data</td><td>failed, keeps old data</td><td>loaded with the old data, or idle if there was none</td><td>idle</td></tr>
+      <tr><td><span class="pill p-loaded">loaded</span></td><td>loading, keeps the data</td><td>—</td><td>—</td><td>—</td><td>idle</td></tr>
+      <tr><td><span class="pill p-failed">failed</span></td><td>loading, keeps old data</td><td>—</td><td>—</td><td>—</td><td>idle</td></tr>
     </table>
 <pre><span class="k">switch</span> (<span class="k">self</span>, event) {
 <span class="k">case</span> (_, .start):
@@ -323,7 +428,7 @@
     <span class="k">nil</span>   <span class="c">// invalid → ignored</span>
 }</pre>
   </div>
-  <p class="muted small">— = <code>reduce</code> returns <code>nil</code>. Switching on a <code>(state, event)</code> tuple keeps the whole machine in about 15 lines.</p>
+  <p class="muted small">— = the event is ignored (<code>reduce</code> returns <code>nil</code>). The code matches on the pair (state, event), like pattern matching in Kotlin, Rust or Scala, so the whole machine fits in about 15 lines. <code>_</code> means “any value”.</p>
 </section>
 
 <!-- 9. AsyncState -->
@@ -358,11 +463,12 @@
     }
 }</pre>
     <ul>
-      <li><code>@MainActor</code>: the UI always reads state on the main thread.</li>
-      <li><code>@Observable</code>: SwiftUI re-renders only when <code>phase</code> changes.</li>
-      <li><code>private(set)</code>: the only way to change <code>phase</code> is through events.</li>
+      <li><code>@MainActor</code>: always runs on the main (UI) thread, like Android's main thread or the JS event loop.</li>
+      <li><code>@Observable</code>: reactive state, like MobX or Vue. The UI redraws only when <code>phase</code> changes.</li>
+      <li><code>private(set)</code>: read-only from outside, so the only way to change <code>phase</code> is through events.</li>
       <li><code>@ObservationIgnored</code>: internal bookkeeping doesn't trigger UI updates.</li>
-      <li>The <code>now</code> clock is injected for testability.</li>
+      <li>The <code>now</code> clock is injected (dependency injection), so tests control time.</li>
+      <li><code>generation</code> counts requests: if a newer request started, an older result is ignored.</li>
     </ul>
   </div>
 </section>
@@ -373,16 +479,16 @@
   <div class="cols">
     <div class="card">
       <h3>Cancel is not a failure</h3>
-      <p>If the operation throws because the surrounding <code>Task</code> was cancelled (for example, the view disappeared and <code>.task</code> was cancelled), <code>AsyncState</code> sends <code>.cancel</code>, not a <code>.finish(.failure)</code>.</p>
-      <p><span class="pill p-loading">loading(prev)</span> → <span class="pill p-loaded">loaded(prev)</span><br>
-         <span class="pill p-loading">loading(nil)</span> → <span class="pill p-idle">idle</span></p>
+      <p>If the user leaves the screen, the running request is cancelled automatically (like aborting a JS <code>fetch</code> with an <code>AbortController</code>). <code>AsyncState</code> treats that as <b>cancel</b>, not as a failure.</p>
+      <p><span class="pill p-loading">loading, with old data</span> → <span class="pill p-loaded">loaded, old data back</span><br>
+         <span class="pill p-loading">loading, no data</span> → <span class="pill p-idle">idle</span></p>
       <p class="muted">The user never sees a “cancelled” error.</p>
     </div>
     <div class="card">
       <h3>The previous value is kept</h3>
       <p>The data you already have stays available while a refresh runs or after it fails:</p>
-      <p><span class="pill p-loaded">loaded(v1)</span> → start → <span class="pill p-loading">loading(v1)</span> → finish(.failure) → <span class="pill p-failed">failed(e, v1)</span></p>
-      <p><code>phase.value</code> still returns <code>v1</code>, so the UI can show the old list with an error banner instead of a blank screen.</p>
+      <p><span class="pill p-loaded">loaded: list A</span> → start → <span class="pill p-loading">loading: list A visible</span> → failure → <span class="pill p-failed">failed: error + list A</span></p>
+      <p>The data is still list A, so the screen shows the old list with an error banner instead of going blank.</p>
     </div>
   </div>
 </section>
@@ -390,6 +496,7 @@
 <!-- 12. SwiftUI usage -->
 <section class="slide">
   <h2>Using it in SwiftUI</h2>
+  <p class="muted small">SwiftUI is declarative, like React: the screen is a function of the state.</p>
   <div class="cols" style="grid-template-columns: 1.3fr 1fr">
 <pre><span class="k">struct</span> <span class="t">ItemsView</span>: <span class="t">View</span> {
     <span class="k">@State private var</span> state = <span class="t">AsyncState</span>&lt;[<span class="t">String</span>]&gt;()
@@ -412,9 +519,10 @@
     }
 }</pre>
     <ul>
-      <li>Exhaustive <code>switch</code>: the compiler requires you to handle every phase.</li>
-      <li><code>.task</code> loads on appear and cancels automatically on disappear.</li>
-      <li><code>.refreshable</code> reuses the same <code>load</code>. Old data stays on screen.</li>
+      <li>Exhaustive <code>switch</code>: the build fails if any state isn't handled, so no screen can forget its loading or error UI.</li>
+      <li><code>.task</code> runs when the screen appears and is cancelled when it disappears, like React's <code>useEffect</code> with cleanup.</li>
+      <li><code>.refreshable</code> adds pull-to-refresh and reuses the same <code>load</code>. Old data stays on screen.</li>
+      <li><code>ProgressView</code> = spinner, <code>List</code> = scrolling list, <code>ContentUnavailableView</code> = standard empty/error screen.</li>
       <li>The view contains no loading logic. It only <b>renders the phase</b>.</li>
     </ul>
   </div>
@@ -430,7 +538,7 @@
 phase = phase.<span class="f">reduce</span>(.start) ?? phase
 phase = phase.<span class="f">reduce</span>(.finish(.success([<span class="s">"a"</span>]), at: date)) ?? phase
 <span class="f">#expect</span>(phase.value == [<span class="s">"a"</span>])</pre>
-      <p>No async code, no mocks: just inputs and outputs. <span class="muted small">(LoadableReduceTests)</span></p>
+      <p>No async code, no mocks: just inputs and outputs. <code>#expect</code> is an assertion. <span class="muted small">(LoadableReduceTests)</span></p>
     </div>
     <div class="card">
       <h3>Flow and AsyncState tests</h3>
@@ -439,7 +547,100 @@ phase = phase.<span class="f">reduce</span>(.finish(.success([<span class="s">"a
       <p>The injected clock gives deterministic timestamps. The tests cover full sequences, stale-result dropping, cancellation, and reset. <span class="muted small">(LoadableFlowTests, AsyncStateTests)</span></p>
     </div>
   </div>
-  <p class="muted">Uses Swift Testing: <code>swift test</code> or ⌘U in Xcode.</p>
+  <p class="muted">Uses Swift Testing, Apple's test framework (like JUnit, xUnit or Jest). Run it with <code>swift test</code> or Cmd+U in Xcode.</p>
+</section>
+
+<!-- Flexibility -->
+<section class="slide">
+  <h2>Flexibility</h2>
+  <div class="cols">
+    <div>
+      <h3>Any data type, any source</h3>
+<pre><span class="k">@State var</span> user   = <span class="t">AsyncState</span>&lt;<span class="t">User</span>&gt;()
+<span class="k">@State var</span> photos = <span class="t">AsyncState</span>&lt;[<span class="t">Photo</span>]&gt;()
+<span class="k">@State var</span> saved  = <span class="t">AsyncState</span>&lt;<span class="t">Void</span>&gt;()
+
+<span class="k">await</span> user.<span class="f">load</span>   { <span class="k">try await</span> api.<span class="f">fetchUser</span>() }        <span class="c">// network</span>
+<span class="k">await</span> photos.<span class="f">load</span> { <span class="k">try</span> context.<span class="f">fetch</span>(query) }      <span class="c">// local database (SwiftData)</span>
+<span class="k">await</span> saved.<span class="f">load</span>  { <span class="k">try</span> data.<span class="f">write</span>(to: url) }      <span class="c">// files</span>
+
+<span class="c">// Previews and tests: start in any phase</span>
+<span class="t">AsyncState</span>(initial: .failed(<span class="t">PreviewError</span>(), previous: <span class="k">nil</span>))</pre>
+      <ul class="small">
+        <li><b>Generic</b> over any <code>Sendable</code> value.</li>
+        <li><b>Not tied to SwiftUI</b>: <code>Loadable</code> and <code>reduce</code> are plain Swift, usable from UIKit, a view model or tests.</li>
+        <li><b>Your UI, your design</b>: the view <code>switch</code>es over the phases and draws each one however it likes.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Limits, by design</h3>
+      <ul>
+        <li>The set of states is closed: no <code>.empty</code>, progress percentage or pagination without changing the package.</li>
+        <li>Errors are <code>any Error</code>, not a specific typed error.</li>
+        <li>No built-in timeout, retry policy or caching.</li>
+        <li>One load per <code>AsyncState</code>: several loads need several instances.</li>
+      </ul>
+      <p class="muted small">A small, closed model is the trade-off that makes every state handled and every transition testable.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Why Sendable matters -->
+<section class="slide">
+  <h2>Why <code>Sendable</code> matters</h2>
+  <p><code>Sendable</code> marks a type as <b>safe to pass between threads</b> (similar to Rust's <code>Send</code>). The compiler checks it, so data races (two threads changing the same memory at once) become <b>build errors</b> instead of random crashes in production.</p>
+  <div class="cols">
+    <div>
+      <h3>Where data crosses a boundary in this package</h3>
+      <ul class="small">
+        <li>Your <code>load</code> operation can run on a background thread, for example a network call.</li>
+        <li>Its result (<code>Value</code>) or its error is handed to <code>AsyncState</code>, which lives on the UI thread (<code>@MainActor</code>).</li>
+        <li>That's why everything is constrained: <code>Value: Sendable</code>, and <code>Loaded</code>, <code>Loadable</code> and <code>LoadEvent</code> are all <code>Sendable</code>. <code>Error</code> is already <code>Sendable</code> in Swift.</li>
+      </ul>
+    </div>
+<pre><span class="c">// ❌ A shared, mutable class: two threads could change it at once</span>
+<span class="k">final class</span> <span class="t">Cart</span> { <span class="k">var</span> items: [<span class="t">Item</span>] = [] }
+<span class="t">AsyncState</span>&lt;<span class="t">Cart</span>&gt;()
+<span class="c">// error: type 'Cart' does not conform to protocol 'Sendable'</span>
+
+<span class="c">// ✅ A value type: every task gets its own copy</span>
+<span class="k">struct</span> <span class="t">Cart</span>: <span class="t">Sendable</span> { <span class="k">var</span> items: [<span class="t">Item</span>] }
+<span class="t">AsyncState</span>&lt;<span class="t">Cart</span>&gt;()</pre>
+  </div>
+  <div class="cols3">
+    <div class="card"><h3>Safety</h3><p>Data races are impossible by construction, not prevented by luck.</p></div>
+    <div class="card"><h3>No locks</h3><p>No mutexes or queues to manage, so there's nothing to deadlock.</p></div>
+    <div class="card"><h3>Swift 6 ready</h3><p>Compiles cleanly with Swift 6's strict thread-safety checks turned on.</p></div>
+  </div>
+</section>
+
+<!-- Performance -->
+<section class="slide">
+  <h2>Performance</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Where it helps</h3>
+      <ul>
+        <li><b>Fewer redraws</b>: the UI watches only <code>phase</code>. Internal fields are excluded from observation (<code>@ObservationIgnored</code>), so changing them never redraws the screen.</li>
+        <li><b>No flicker on refresh</b>: <code>.loading(previous:)</code> keeps the old content, so SwiftUI updates the list instead of rebuilding it.</li>
+        <li><b>Cheap state changes</b>: <code>reduce</code> is a pure <code>switch</code> over value types, with no locks and no extra allocation.</li>
+        <li><b>Out-of-date results are dropped</b>: a late response never causes a redraw.</li>
+        <li><b>Fewer reloads</b>: <code>isStale(after:)</code> lets you skip a reload when data is still fresh.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Where it doesn't help, and what to do</h3>
+      <ul>
+        <li>It doesn't make the network faster, and it doesn't cache.</li>
+        <li>A superseded request is ignored but keeps running. <span class="muted">Next step: cancel the previous task when a new load starts.</span></li>
+        <li>Your operation can run on the UI thread, so move heavy work (such as JSON parsing) to a background thread with <code>@concurrent</code>:</li>
+      </ul>
+<pre><span class="k">@concurrent</span>
+<span class="k">func</span> <span class="f">decode</span>(_ data: <span class="t">Data</span>) <span class="k">async throws</span> -&gt; [<span class="t">Item</span>] {
+    <span class="k">try</span> <span class="t">JSONDecoder</span>().<span class="f">decode</span>([<span class="t">Item</span>].<span class="k">self</span>, from: data)
+}</pre>
+    </div>
+  </div>
 </section>
 
 <!-- 14. Summary -->
@@ -447,11 +648,11 @@ phase = phase.<span class="f">reduce</span>(.finish(.success([<span class="s">"a
   <h2>Summary: design principles</h2>
   <div class="cols3">
     <div class="card"><h3>Make invalid states unrepresentable</h3><p>One enum instead of several booleans.</p></div>
-    <div class="card"><h3>Pure core, imperative shell</h3><p><code>reduce</code> is pure. <code>AsyncState</code> handles the async side effects.</p></div>
+    <div class="card"><h3>Pure core, imperative shell</h3><p>The logic (<code>reduce</code>) is a pure function. The side effects (network, timing) live only in <code>AsyncState</code>.</p></div>
     <div class="card"><h3>Unidirectional data flow</h3><p>Event → reducer → state → view.</p></div>
-    <div class="card"><h3>Concurrency-safe</h3><p>Everything is <code>Sendable</code>, the store is <code>@MainActor</code>, and the code compiles under Swift 6 strict concurrency.</p></div>
-    <div class="card"><h3>Good UX by default</h3><p>Previous data is kept, stale results are dropped, and cancellation is silent.</p></div>
-    <div class="card"><h3>Testable</h3><p>Pure reducer and injected clock.</p></div>
+    <div class="card"><h3>Thread-safe</h3><p>Every type is <code>Sendable</code> and the store runs on the UI thread. The compiler proves there are no data races.</p></div>
+    <div class="card"><h3>Good UX by default</h3><p>Old data stays visible, late responses are ignored, and leaving a screen never shows an error.</p></div>
+    <div class="card"><h3>Reusable and testable</h3><p>One package, shared by every screen, with its own tests: a pure reducer and an injected clock.</p></div>
   </div>
   <p class="muted" style="margin-top:2vh">Questions?</p>
 </section>
